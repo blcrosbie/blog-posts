@@ -1,5 +1,5 @@
 .env
-.venv
+venv
 
 corpus/*/clean/*.md
 corpus/*/raw/*.md

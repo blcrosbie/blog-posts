@@ -1,0 +1,190 @@
+---
+title: "30 Days of Breaches: What Actually Broke, and What Was Noise"
+date: "2026-12-16"
+excerpt: "A month-long breach timeline went viral. About half of it holds up, and that half shows the gap between a patch and a working exploit is now measured in hours."
+tags: [cybersecurity, ai, php, ruby, infrastructure]
+hero: "/images/bulb-icon.png"
+---
+
+A 60-line breach timeline is making the rounds this week: Microsoft down, flights grounded, the Pentagon hacked, Apple Pay gone, the internet shutting off in 2027. About half of it holds up against primary reporting. That half is the better story anyway.
+
+## Problem Framing
+
+The list mixes three kinds of item and gives them equal weight:
+
+1. **Confirmed intrusions** with official statements, filings, or wire-service reporting.
+2. **Outages with no disclosed cause**, filed under "hacked" because of the week they happened in.
+3. **Paraphrased executive quotes**, shortened until they say something the speaker didn't.
+
+It also leaves out the two items a practitioner would put near the top: **PHP2Shell** and **Ruby2shell**. Both are critical-class bugs in language runtimes that sit under a large share of the web. Along with Microsoft's IIS flaw, which the list mentions only in passing, they explain more about this month than any CEO soundbite.
+
+### Sorting the list
+
+Status as of December 16. It can change quickly.
+
+| Item | Status | What the reporting supports |
+|---|---|---|
+| Maryland unemployment emergency (Dec 11) | Confirmed | Gov. Moore declared a state of emergency over a "coordinated AI-driven cybersecurity incident." The BEACON portal went offline, and about 10% of claimants missed a weekly payment. AP counts at least 17 states with affected UI systems, though not every outage is confirmed as an attack. |
+| Principal Financial (Dec 2) | Confirmed | Suspicious activity was detected and systems were taken offline. Retirement plan participants were locked out of their accounts. |
+| Microsoft IIS exploitation | Confirmed, and understated | NemesIIS (CVE-2026-142748), CVSS 9.8, was patched Dec 8 and exploited within hours. |
+| Air Force Platform One | Partly confirmed | Reuters reports access was restricted after a vendor flagged 22 Iron Bank container images that depend on code from Alibaba, Tencent, Huawei, and Baidu. Whether that finding caused the restriction is unconfirmed. |
+| Allstate | Partly confirmed | A two-week disruption began Nov 23, and the CEO told agents it was "no accident." I found no 8-K cyber disclosure as of this writing. |
+| MetLife "massive AI cyber attack" | Unverified | I found no filing or credible report. |
+| Apple "hacked" (Dec 8) | Not supported | Apple confirmed an outage across the App Store, Music, and TV but hasn't disclosed a cause or called it an attack. Apple attributed the earlier Nov 17 outage to an internal update. |
+| Amodei: "AI will shut down the internet in 2027" | Not supported | His 60 Minutes interview covered model unpredictability and guardrails. I found no such quote. |
+| Brad Smith: water, food, or power "in 60 days," on CNN | Real claim, wrong venue | It came from a Fortune interview published Dec 10. It was a personal risk estimate, not a warning about a specific planned attack. |
+
+The confirmed rows have one thing in common. They are not exotic zero-days in classified systems. They are old, internet-facing software meeting an attacker who can now find and use bugs faster than defenders can deploy fixes.
+
+## System Model: Three Runtime Bugs in Seven Weeks
+
+### PHP2Shell (October 21)
+
+- **What:** CVE-2026-109618 and CVE-2026-109619. Unauthenticated remote code execution (RCE) reachable with ordinary web requests. CVSS 9.2 (v4.0).
+- **How it was found:** Security firms Calif and Wiz reportedly found both bugs with AI-assisted tooling. Details leaked a day before the patch shipped.
+- **Blast radius:** Several European governments, including the Netherlands and Finland, took sites offline as a precaution. By October 25, a suspected China-linked actor had used a PHP2Shell chain to take over 25 servers, three of them in a US government environment, and had planted a PHP web shell on a firewall.
+- **Fixed in:** PHP 8.5.12, 8.4.27, 8.3.36, and 8.2.35.
+
+### Ruby2shell (November 19)
+
+- **What:** CVE-2026-132825, a one-byte heap overflow in Ruby's string case conversion. Only legacy (non-UTF-8) encodings reach the vulnerable code path, so UTF-8 strings are safe.
+- **Severity:** CVSS 7.4. Ruby's maintainers know of proofs of concept that achieve RCE in some scenarios. I found no confirmed in-the-wild exploitation.
+- **Fixed in:** Ruby 4.0.10, 3.4.13, and 3.3.14. **Ruby 3.2 and older are end-of-life and get no patch.**
+
+### NemesIIS (December 8)
+
+- **What:** CVE-2026-142748, CVSS 9.8. A single crafted HTTP request gives unauthenticated RCE on IIS servers running classic ASP.NET.
+- **Exploitation:** It started within hours of the patch. Observed payloads include crypto miners (one reinstalled itself within minutes of each removal) and persistent `.aspx` web shells.
+- **Catch:** The vulnerable .NET components stay in memory until the server restarts. Patched but not restarted still means exposed.
+
+```mermaid
+timeline
+    title Patch-to-exploit gaps, Oct to Dec 2026
+    Oct 21 : PHP2Shell patched (details leaked a day early)
+    Oct 25 : 25 servers rooted via PHP2Shell, web shell planted
+    Nov 19 : Ruby2shell patched, PoCs known, no confirmed exploitation
+    Dec 08 : NemesIIS patched
+    Dec 08-09 : NemesIIS exploited within hours
+    Dec 11 : Maryland declares emergency over UI attacks
+```
+
+### The part that outlives the patch
+
+All three bugs can end the same way: **a shell on a web server**. A web shell is persistence. It is a file that has already been written to disk, so upgrading the runtime does not remove it. If you patched PHP on October 23 and an attacker got in on October 22, the patch closed the door behind them.
+
+That makes this month different from a normal bad month. Finding bugs used to be the slow step, and AI-assisted discovery has largely removed that bottleneck. The slow step is now deploying, restarting, and checking whether someone already got in.
+
+## Trade-offs
+
+**Patch speed vs. stability.** A PHP point release is usually low risk. Moving from Ruby 3.2 to 3.3 is a migration, not a patch: gems, native extensions, and CI images all change at once. Teams on EOL runtimes have no fast option. Their real choices are to migrate, isolate, or accept the risk and write that decision down.
+
+**Availability vs. containment.** The Dutch and Finnish governments chose downtime over exposure. Maryland pulled BEACON offline, and about 10% of claimants missed a payment as a result. Taking a system offline is a legitimate control, but it has a cost that someone outside IT pays.
+
+**Hunting vs. moving on.** Patching can be automated. Hunting for web shells mostly can't. It takes a person reading file listings and logs, and it is the step that gets skipped when the patch ticket is marked "done."
+
+**Signal vs. sales pitch.** Some of the loudest warnings this month came from companies that also sell the defense. That doesn't make the warnings wrong, but it's worth weighing them that way.
+
+## Worked Example: Exposure Napkin Math
+
+Take a mid-sized org with 120 internet-facing hosts:
+
+- 60 running PHP
+- 40 running IIS with classic ASP.NET
+- 20 running Ruby, of which 2 apps handle legacy-encoded strings (the only ones that reach the Ruby2shell code path)
+
+Assume a 14-day patch SLA for criticals. Count the days each host is exploitable after a working exploit exists:
+
+```text
+exposure (host-days) = hosts x max(0, patch_day - exploit_day)
+
+PHP2Shell   exploit ~day 4      60 x (14 - 4)    = 600
+NemesIIS    exploit ~day 0.25   40 x (14 - 0.25) = 550
+Ruby2shell  worst case day 0     2 x (14 - 0)    =  28
+                                          total ~= 1,178 host-days
+```
+
+Tighten the SLA to 48 hours and rerun the numbers:
+
+```text
+PHP2Shell   60 x max(0, 2 - 4)    =  0
+NemesIIS    40 x (2 - 0.25)       = 70
+Ruby2shell   2 x (2 - 0)          =  4
+                          total  ~= 74 host-days
+```
+
+That is roughly a 16x reduction from one process change. Two caveats:
+
+- **The SLA is a pipeline problem, not a policy problem.** If a deploy plus restart takes a change-advisory-board meeting, 48 hours is fiction.
+- **EOL hosts never reach zero.** If those 2 Ruby apps run 3.2, their exposure grows by one host-day per host every day until someone migrates them. They don't show up in your patch metrics because there is nothing to patch.
+
+## What to Do Today vs. the Next 3–12 Months
+
+**Today**
+
+- Inventory runtime versions on every internet-facing host. You can't patch what you can't list.
+- Patch to the fixed versions above, then **restart** IIS hosts.
+- Hunt for web shells written after each disclosure date.
+- Keep offline copies of critical records. The NATO advice on the list is the one item that is both accurate and free.
+
+**Next 3–12 months**
+
+- Expect more AI-found bugs in old, widely deployed runtimes. PHP, Ruby, and classic ASP.NET each have decades of code that has never been fuzzed at machine speed.
+- Expect public-sector benefit and payment systems to stay targets. They run old stacks, hold bank details, and losing a few days of uptime makes the news.
+- Expect disclosure and liability rules to tighten. Plan for shorter mandated patch windows rather than longer ones.
+
+## Checklist
+
+Version check:
+
+```bash
+php -v
+ruby -v
+# across repos
+find . -name ".ruby-version" -exec sh -c 'echo "$1: $(cat "$1")"' _ {} \;
+```
+
+Find PHP files written to a web root since PHP2Shell was disclosed:
+
+```bash
+find /var/www -type f -name '*.php' -newermt '2026-10-20' -printf '%TY-%Tm-%Td %p\n' | sort
+```
+
+Find ASP.NET handlers written to IIS since NemesIIS:
+
+```powershell
+Get-ChildItem C:\inetpub\wwwroot -Recurse -Include *.aspx,*.ashx,*.asmx -File |
+  Where-Object LastWriteTime -gt '2026-12-08' |
+  Select-Object FullName, LastWriteTime
+```
+
+- [ ] PHP at 8.5.12, 8.4.27, 8.3.36, or 8.2.35 or later
+- [ ] Ruby at 4.0.10, 3.4.13, or 3.3.14 or later, with a written migration plan for any 3.2-or-older app
+- [ ] December cumulative update applied **and** IIS hosts restarted
+- [ ] Web-root file listings reviewed for files written after Oct 20 (PHP) and Dec 8 (IIS)
+- [ ] Staging paths such as `C:\Users\Public` checked on IIS hosts
+- [ ] Offline backups of credentials, financial records, and configs, with a tested restore
+
+## Close
+
+Brad Smith's 60-day window closes around February 8. Your patch window should close well before that.
+
+Next step: time your next critical patch from advisory to restarted host. If it takes longer than 72 hours, that is the number to shrink before Q1. Count your EOL runtimes as their own line item, because no patch SLA covers them.
+
+---
+
+### Sources
+
+- [Maryland declares state of emergency over AI attack on unemployment site (The Daily Record)](https://thedailyrecord.com/2026/12/12/moore-declares-emergency-ai-cyberattack-maryland-unemployment/)
+- [Principal Financial Group hit by cyberattack, takes systems offline (BleepingComputer)](https://bleepingcomputer.com/news/security/principal-financial-group-hit-by-cyberattack-takes-systems-offline)
+- [Allstate CEO reveals widespread tech outage was intentional (GadgetReview)](https://www.gadgetreview.com/allstate-ceo-reveals-widespread-tech-outage-was-intentional)
+- [US Air Force restricts software delivery platform after Chinese code discovery (GV Wire / Reuters)](https://gvwire.com/2026/12/10/us-air-force-restricts-software-delivery-platform-after-chinese-code-discovery-sources-say/)
+- [NemesIIS exploitation of IIS servers running ASP.NET (Huntress)](https://huntress.com/blog/nemesiis-exploitation-iis-aspnet)
+- [Critical Microsoft NemesIIS flaw exploited broadly hours after patch (CSO Online)](https://csoonline.com/article/4258791/critical-microsoft-nemesiis-flaw-exploited-broadly-hours-after-patch.html)
+- [PHP2Shell attack roots 25 servers, breaches US government-affiliated network (The Hacker News)](https://thehackernews.com/2026/10/php2shell-attack-roots-25-servers.html)
+- [Why governments pulled websites offline over PHP (CNBC)](https://www.cnbc.com/2026/10/22/php2shell-vulnerability-what-is-it-and-is-your-data-at-risk.html)
+- [Ruby patches Ruby2shell vulnerability that could lead to RCE (SecurityWeek)](https://www.securityweek.com/ruby-patches-Ruby2shell-vulnerability-that-could-lead-to-rce/)
+- [Ruby2shell (CVE-2026-132825): who is affected and how to fix it (Astra Security)](https://www.getastra.com/blog/security-advisory/ruby2shell/)
+- [Apple outage: App Store, Music, TV (SQ Magazine)](https://sqmagazine.co.uk/apple-outage-app-store-down-music-tv-recover/)
+- [Apple blames an internal update for its iCloud and Apple Pay outage (The Next Web)](https://thenextweb.com/news/apple-outage-internal-update-icloud-apple-pay)
+- [9 takeaways from Dario Amodei's 60 Minutes interview (CBS News)](https://cbsnews.com/news/9-takeaways-anthropic-ceo-dario-amodeis-60-minutes-interview)
+- [Microsoft president warns an AI accident could hit water and power within 60 days](https://pasqualepillitteri.it/en/news/42143/microsoft-ai-accident-water-power-60-days)
